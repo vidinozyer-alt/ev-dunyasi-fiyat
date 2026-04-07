@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Fiyat Sorgula — Ev Dünyası{% endblock %}
+{% block head %}
+<style>
+#scanner-wrap{position:relative;width:100%;max-width:400px;margin:0 auto;border-radius:12px;overflow:hidden;display:none}
+#scanner-wrap video{width:100%;display:block}
+#scanner-overlay{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#scanner-overlay .line{width:80%;height:2px;background:var(--ed-gold);box-shadow:0 0 8px var(--ed-gold);animation:scan 2s ease-in-out infinite}
+@keyframes scan{0%,100%{transform:translateY(-40px)}50%{transform:translateY(40px)}}
+.fiyat-kart{border-radius:12px;overflow:hidden}
+.fiyat-kart .header{background:var(--ed-primary);color:#fff;padding:16px;text-align:center}
+.fiyat-kart .header h5{margin:0;font-size:1.1rem}
+.fiyat-kart .header small{opacity:.7;font-size:.8rem}
+.fiyat-row{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #eee}
+.fiyat-row:last-child{border:none}
+.fiyat-row.pesin{background:#e8f5e9}
+.fiyat-row.pesin .toplam{color:var(--ed-green);font-size:1.3rem;font-weight:700}
+.fiyat-row .tip{font-size:.9rem;color:#555}
+.fiyat-row .toplam{font-weight:600;font-size:1.05rem}
+.fiyat-row .aylik{font-size:.8rem;color:#888;margin-top:2px}
+.scan-btn{width:100%;padding:14px;font-size:1.1rem;border-radius:10px}
+.scan-ok{color:var(--ed-green);font-weight:600;font-size:.9rem;margin-top:6px}
+</style>
+{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-sm-10 col-md-8 col-lg-6">
+
+    <!-- Barkod Tarama -->
+    <div class="card mb-3 p-3">
+      <button id="btnScan" class="btn btn-ed scan-btn mb-2" onclick="toggleScanner()">
+        <i class="bi bi-upc-scan"></i> Barkod Okut
+      </button>
+      <div id="scanner-wrap">
+        <video id="scanVideo" playsinline></video>
+        <div id="scanner-overlay"><div class="line"></div></div>
+        <button class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2" onclick="stopScanner()" style="z-index:10">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+      <div id="scanStatus" class="text-center text-muted mt-1" style="font-size:.8rem"></div>
+    </div>
+
+    <!-- Manuel Giriş -->
+    <div class="card mb-3 p-3">
+      <div class="input-group">
+        <input type="text" id="inp" class="form-control form-control-lg" placeholder="Stok kodu veya barkod yazın..."
+               autofocus autocomplete="off" inputmode="text">
+        <button class="btn btn-ed px-4" onclick="ara()"><i class="bi bi-search"></i></button>
+      </div>
+    </div>
+
+    <!-- Sonuç -->
+    <div id="sonuc"></div>
+    <div id="hata" class="alert alert-warning text-center" style="display:none"></div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let scanning = false;
+let lastDetected = '';
+
+function toggleScanner(){
+  if(scanning){ stopScanner(); return; }
+  startScanner();
+}
+
+async function startScanner(){
+  const video = document.getElementById('scanVideo');
+  const wrap = document.getElementById('scanner-wrap');
+  const status = document.getElementById('scanStatus');
+  const btn = document.getElementById('btnScan');
+
+  status.className = 'text-center text-muted mt-1';
+  status.style.fontSize = '.8rem';
+  wrap.style.display = 'block';
+  btn.innerHTML = '<i class="bi bi-stop-circle"></i> Kamerayı Kapat';
+  btn.classList.replace('btn-ed','btn-secondary');
+  scanning = true;
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: 'environment',
+        width: {ideal: 1920, min: 1280},
+        height: {ideal: 1080, min: 720}
+      }
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    if('BarcodeDetector' in window){
+      status.textContent = 'Barkodu kameraya gösterin...';
+      const detector = new BarcodeDetector({
+        formats:['ean_13','ean_8','code_128','code_39','upc_a','upc_e','qr_code']
+      });
+      detectLoop(detector, video);
+    } else {
+      status.innerHTML = 'Bu tarayıcı barkod algılamayı desteklemiyor.<br>Chrome/Edge kullanın veya kodu elle girin.';
+    }
+  } catch(err){
+    console.error('Kamera hatası:', err);
+    status.textContent = 'Kamera erişimi reddedildi. Ayarlardan izin verin.';
+    scanning = false;
+    wrap.style.display = 'none';
+    btn.innerHTML = '<i class="bi bi-upc-scan"></i> Barkod Okut';
+    btn.classList.replace('btn-secondary','btn-ed');
+  }
+}
+
+function detectLoop(detector, video){
+  if(!scanning) return;
+  detector.detect(video).then(barcodes => {
+    if(barcodes.length > 0){
+      const kod = barcodes[0].rawValue;
+      if(kod && kod !== lastDetected){
+        lastDetected = kod;
+        if(navigator.vibrate) navigator.vibrate(200);
+
+        // Barkodu yaz
+        document.getElementById('inp').value = kod;
+
+        // Status güncelle
+        const status = document.getElementById('scanStatus');
+        status.innerHTML = '✓ Okundu: <strong>' + kod + '</strong>';
+        status.className = 'text-center scan-ok mt-1';
+
+        // Kamerayı kapat (status'u koru)
+        scanning = false;
+        if(video.srcObject){
+          video.srcObject.getTracks().forEach(t => t.stop());
+          video.srcObject = null;
+        }
+        document.getElementById('scanner-wrap').style.display = 'none';
+        const btn = document.getElementById('btnScan');
+        btn.innerHTML = '<i class="bi bi-upc-scan"></i> Barkod Okut';
+        btn.classList.replace('btn-secondary','btn-ed');
+
+        // Aramayı başlat
+        ara();
+
+        // 3 sn sonra aynı barkod tekrar okunabilsin
+        setTimeout(() => { lastDetected = ''; }, 3000);
+        return;
+      }
+    }
+    requestAnimationFrame(() => detectLoop(detector, video));
+  }).catch(() => {
+    requestAnimationFrame(() => detectLoop(detector, video));
+  });
+}
+
+function stopScanner(){
+  scanning = false;
+  const video = document.getElementById('scanVideo');
+  if(video.srcObject){
+    video.srcObject.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+  }
+  document.getElementById('scanner-wrap').style.display = 'none';
+  const btn = document.getElementById('btnScan');
+  btn.innerHTML = '<i class="bi bi-upc-scan"></i> Barkod Okut';
+  btn.classList.replace('btn-secondary','btn-ed');
+  document.getElementById('scanStatus').textContent = '';
+}
+
+// Manuel arama
+document.getElementById('inp').addEventListener('keypress', e => {
+  if(e.key === 'Enter') ara();
+});
+
+async function ara(){
+  const q = document.getElementById('inp').value.trim();
+  if(!q) return;
+  document.getElementById('sonuc').innerHTML = '';
+  document.getElementById('hata').style.display = 'none';
+  try{
+    const r = await fetch('/api/sorgula?q=' + encodeURIComponent(q));
+    const d = await r.json();
+    if(d.hata){
+      document.getElementById('hata').textContent = d.hata;
+      document.getElementById('hata').style.display = 'block';
+      return;
+    }
+    let rows = '';
+    d.fiyatlar.forEach((f,i) => {
+      const cls = i===0 ? 'pesin' : '';
+      const toplam = '₺' + Number(f.toplam).toLocaleString('tr-TR',{minimumFractionDigits:2});
+      let aylik = '';
+      if(f.aylik) aylik = `<div class="aylik">₺${Number(f.aylik).toLocaleString('tr-TR',{minimumFractionDigits:2})} × ${f.taksit} ay</div>`;
+      rows += `<div class="fiyat-row ${cls}">
+        <div><div class="tip">${f.tip}</div>${aylik}</div>
+        <div class="toplam">${toplam}</div>
+      </div>`;
+    });
+    document.getElementById('sonuc').innerHTML = `
+      <div class="card fiyat-kart">
+        <div class="header">
+          <h5>${d.ad}</h5>
+          <small>${d.stok_kodu}${d.barkod ? ' • ' + d.barkod : ''} • ${d.birim}</small>
+        </div>
+        ${rows || '<div class="p-3 text-center text-muted">Fiyat bilgisi girilmemiş</div>'}
+      </div>`;
+  } catch(e){
+    document.getElementById('hata').textContent = 'Bağlantı hatası';
+    document.getElementById('hata').style.display = 'block';
+  }
+}
+</script>
+{% endblock %}

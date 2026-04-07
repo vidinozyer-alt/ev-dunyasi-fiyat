@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% block title %}Barkod Ata{% endblock %}
+{% block head %}
+<style>
+#bkScanner{position:relative;width:100%;max-width:350px;margin:0 auto;border-radius:10px;overflow:hidden;display:none}
+#bkScanner video{width:100%;display:block}
+.urun-item{padding:10px 12px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;cursor:pointer}
+.urun-item:hover{background:#f0f4f8}
+.urun-item.secili{background:#e8f5e9;border-left:3px solid var(--ed-green)}
+.barkod-badge{font-size:.75rem;padding:2px 8px;border-radius:10px;background:#e3f2fd;color:#1565c0}
+.barkod-yok{font-size:.75rem;color:#bbb}
+#bkCanvas{display:none}
+</style>
+{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-upc-scan"></i> Barkod Ata</h5>
+
+<!-- Ürün Arama -->
+<div class="card p-3 mb-3">
+  <input type="text" id="urunAra" class="form-control mb-2" placeholder="Ürün adı veya stok kodu ile ara..." oninput="filtrele()">
+  <div id="urunListe" style="max-height:250px;overflow-y:auto;border:1px solid #eee;border-radius:8px">
+    {% for u in urunler %}
+    <div class="urun-item" data-id="{{ u.id }}" data-ad="{{ u.name }}" data-stok="{{ u.stock_code }}" data-barkod="{{ u.barcode or '' }}" onclick="urunSec(this)">
+      <div>
+        <div style="font-size:.9rem;font-weight:500">{{ u.name }}</div>
+        <div style="font-size:.75rem;color:#888">{{ u.stock_code }}</div>
+      </div>
+      <div>
+        {% if u.barcode %}
+        <span class="barkod-badge">{{ u.barcode }}</span>
+        {% else %}
+        <span class="barkod-yok">barkod yok</span>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Seçili Ürün + Barkod Okutma -->
+<div id="atamaPanel" class="card p-3 mb-3" style="display:none">
+  <div class="text-center mb-2">
+    <strong id="seciliAd"></strong>
+    <div style="font-size:.8rem;color:#888" id="seciliStok"></div>
+    <div id="mevcutBarkod" style="font-size:.85rem;margin-top:4px"></div>
+  </div>
+
+  <button id="btnBkScan" class="btn btn-ed w-100 mb-2" onclick="bkToggle()">
+    <i class="bi bi-camera"></i> Kamerayla Barkod Okut
+  </button>
+  <div id="bkScanner">
+    <video id="bkVideo" playsinline></video>
+    <canvas id="bkCanvas"></canvas>
+    <button class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1" onclick="bkStop()" style="z-index:10"><i class="bi bi-x"></i></button>
+  </div>
+  <div id="bkStatus" class="text-center text-muted mb-2" style="font-size:.8rem"></div>
+
+  <div class="input-group mb-2">
+    <input type="text" id="barkodInput" class="form-control" placeholder="Barkod numarası...">
+    <button class="btn btn-ed" onclick="barkodKaydet()"><i class="bi bi-check-lg"></i> Kaydet</button>
+  </div>
+  <button class="btn btn-outline-danger btn-sm w-100" onclick="barkodSil()" id="btnSil" style="display:none">
+    <i class="bi bi-trash"></i> Barkodu Kaldır
+  </button>
+</div>
+
+<div id="sonucMsg" class="alert" style="display:none"></div>
+<a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary btn-sm mt-2">← Geri</a>
+{% endblock %}
+
+{% block scripts %}
+<!-- ZXing kütüphanesi -->
+<script src="https://unpkg.com/@AztecProtocol/zxing-library@0.21.3/umd/index.min.js"
+        onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/@AztecProtocol/zxing-library@0.21.3/umd/index.min.js'"></script>
+<script>
+let seciliId = null;
+let bkScanning = false;
+let bkInterval = null;
+
+function filtrele(){
+  const q = document.getElementById('urunAra').value.toLowerCase();
+  document.querySelectorAll('.urun-item').forEach(el => {
+    const ad = el.dataset.ad.toLowerCase();
+    const stok = el.dataset.stok.toLowerCase();
+    const bk = el.dataset.barkod.toLowerCase();
+    el.style.display = (ad.includes(q) || stok.includes(q) || bk.includes(q)) ? '' : 'none';
+  });
+}
+
+function urunSec(el){
+  document.querySelectorAll('.urun-item').forEach(e => e.classList.remove('secili'));
+  el.classList.add('secili');
+  seciliId = el.dataset.id;
+  document.getElementById('seciliAd').textContent = el.dataset.ad;
+  document.getElementById('seciliStok').textContent = el.dataset.stok;
+  const bk = el.dataset.barkod;
+  if(bk){
+    document.getElementById('mevcutBarkod').innerHTML = 'Mevcut: <strong>' + bk + '</strong>';
+    document.getElementById('barkodInput').value = bk;
+    document.getElementById('btnSil').style.display = '';
+  } else {
+    document.getElementById('mevcutBarkod').innerHTML = '<span style="color:#ccc">Barkod atanmamış</span>';
+    document.getElementById('barkodInput').value = '';
+    document.getElementById('btnSil').style.display = 'none';
+  }
+  document.getElementById('atamaPanel').style.display = '';
+}
+
+// ── Kamera ile barkod okutma ──
+async function bkToggle(){
+  if(bkScanning){ bkStop(); return; }
+  const video = document.getElementById('bkVideo');
+  const wrap = document.getElementById('bkScanner');
+  const status = document.getElementById('bkStatus');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode:'environment',
+        width:{ideal:1920, min:1280},
+        height:{ideal:1080, min:720},
+        focusMode:{ideal:'continuous'}
+      }
+    });
+    video.srcObject = stream;
+    await video.play();
+    wrap.style.display = 'block';
+    bkScanning = true;
+    document.getElementById('btnBkScan').innerHTML = '<i class="bi bi-stop-circle"></i> Kapat';
+
+    // ZXing varsa kullan
+    if(typeof ZXing !== 'undefined'){
+      status.textContent = 'Barkodu gösterin... (ZXing aktif)';
+      bkZXingScan(video);
+    } else if('BarcodeDetector' in window){
+      status.textContent = 'Barkodu gösterin...';
+      bkNativeScan(video);
+    } else {
+      status.textContent = 'Barkod kütüphanesi yüklenemedi. Kodu elle girin.';
+    }
+  } catch(e){
+    status.textContent = 'Kamera erişimi reddedildi.';
+  }
+}
+
+function bkZXingScan(video){
+  const canvas = document.getElementById('bkCanvas');
+  const ctx = canvas.getContext('2d', {willReadFrequently: true});
+  const hints = new Map();
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+    ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8,
+    ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_39,
+    ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E
+  ]);
+  hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  const reader = new ZXing.MultiFormatReader();
+  reader.setHints(hints);
+
+  let lastCode = '';
+  bkInterval = setInterval(() => {
+    if(!bkScanning || video.readyState < 2) return;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0);
+    try {
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const luminance = new ZXing.RGBLuminanceSource(imgData.data, canvas.width, canvas.height);
+      const binary = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(luminance));
+      const result = reader.decode(binary);
+      if(result && result.getText() && result.getText() !== lastCode){
+        lastCode = result.getText();
+        if(navigator.vibrate) navigator.vibrate(100);
+        document.getElementById('barkodInput').value = lastCode;
+        document.getElementById('bkStatus').textContent = '✓ Okundu: ' + lastCode;
+        bkStop();
+        setTimeout(()=>{ lastCode=''; }, 2000);
+      }
+    } catch(e){}
+  }, 150);
+}
+
+function bkNativeScan(video){
+  const det = new BarcodeDetector({formats:['ean_13','ean_8','code_128','code_39','upc_a','upc_e']});
+  let lastCode = '';
+  function loop(){
+    if(!bkScanning) return;
+    det.detect(video).then(r => {
+      if(r.length > 0 && r[0].rawValue !== lastCode){
+        lastCode = r[0].rawValue;
+        if(navigator.vibrate) navigator.vibrate(100);
+        document.getElementById('barkodInput').value = lastCode;
+        document.getElementById('bkStatus').textContent = '✓ Okundu: ' + lastCode;
+        bkStop();
+        setTimeout(()=>{ lastCode=''; }, 2000);
+        return;
+      }
+      requestAnimationFrame(loop);
+    }).catch(()=>{ requestAnimationFrame(loop); });
+  }
+  requestAnimationFrame(loop);
+}
+
+function bkStop(){
+  bkScanning = false;
+  if(bkInterval){ clearInterval(bkInterval); bkInterval = null; }
+  const video = document.getElementById('bkVideo');
+  if(video.srcObject) video.srcObject.getTracks().forEach(t=>t.stop());
+  video.srcObject = null;
+  document.getElementById('bkScanner').style.display = 'none';
+  document.getElementById('btnBkScan').innerHTML = '<i class="bi bi-camera"></i> Kamerayla Barkod Okut';
+}
+
+async function barkodKaydet(){
+  const barkod = document.getElementById('barkodInput').value.trim();
+  if(!seciliId || !barkod){ alert('Ürün ve barkod gerekli'); return; }
+  const r = await fetch('/api/barkod-ata', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({urun_id: seciliId, barkod: barkod})
+  });
+  const d = await r.json();
+  const msg = document.getElementById('sonucMsg');
+  if(r.ok){
+    msg.className = 'alert alert-success'; msg.textContent = d.mesaj;
+    const item = document.querySelector(`.urun-item[data-id="${seciliId}"]`);
+    if(item){
+      item.dataset.barkod = barkod;
+      item.querySelector('div:last-child').innerHTML = `<span class="barkod-badge">${barkod}</span>`;
+    }
+    document.getElementById('mevcutBarkod').innerHTML = 'Mevcut: <strong>' + barkod + '</strong>';
+    document.getElementById('btnSil').style.display = '';
+  } else {
+    msg.className = 'alert alert-danger'; msg.textContent = d.hata;
+  }
+  msg.style.display = 'block';
+  setTimeout(()=>{ msg.style.display='none'; }, 4000);
+}
+
+async function barkodSil(){
+  if(!seciliId) return;
+  if(!confirm('Bu ürünün barkodunu kaldırmak istediğinize emin misiniz?')) return;
+  const r = await fetch('/api/barkod-sil', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({urun_id: seciliId})
+  });
+  const d = await r.json();
+  const msg = document.getElementById('sonucMsg');
+  if(r.ok){
+    msg.className = 'alert alert-success'; msg.textContent = d.mesaj;
+    const item = document.querySelector(`.urun-item[data-id="${seciliId}"]`);
+    if(item){
+      item.dataset.barkod = '';
+      item.querySelector('div:last-child').innerHTML = '<span class="barkod-yok">barkod yok</span>';
+    }
+    document.getElementById('mevcutBarkod').innerHTML = '<span style="color:#ccc">Barkod atanmamış</span>';
+    document.getElementById('barkodInput').value = '';
+    document.getElementById('btnSil').style.display = 'none';
+  } else {
+    msg.className = 'alert alert-danger'; msg.textContent = d.hata;
+  }
+  msg.style.display = 'block';
+  setTimeout(()=>{ msg.style.display='none'; }, 4000);
+}
+</script>
+{% endblock %}

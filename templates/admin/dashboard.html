@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Admin Panel{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-gear"></i> Admin Panel</h5>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4">
+    <div class="card p-3 text-center">
+      <div class="fs-3 fw-bold" style="color:var(--ed-primary)">{{ urun_sayisi }}</div>
+      <small class="text-muted">Ürün</small>
+    </div>
+  </div>
+  <div class="col-6 col-md-4">
+    <div class="card p-3 text-center">
+      <div class="fs-3 fw-bold" style="color:var(--ed-green)">{{ barkodlu }}</div>
+      <small class="text-muted">Barkodlu Ürün</small>
+    </div>
+  </div>
+  <div class="col-6 col-md-4">
+    <div class="card p-3 text-center">
+      <div class="fs-3 fw-bold" style="color:var(--ed-gold)">{{ kullanici_sayisi }}</div>
+      <small class="text-muted">Kullanıcı</small>
+    </div>
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-6"><a href="{{ url_for('admin_kullanicilar') }}" class="btn btn-outline-dark w-100 py-3"><i class="bi bi-people"></i><br>Kullanıcılar</a></div>
+  <div class="col-6"><a href="{{ url_for('admin_excel_yukle') }}" class="btn btn-outline-dark w-100 py-3"><i class="bi bi-file-earmark-excel"></i><br>Excel Yükle</a></div>
+  <div class="col-6"><a href="{{ url_for('barkod_ata') }}" class="btn btn-outline-dark w-100 py-3"><i class="bi bi-upc-scan"></i><br>Barkod Ata</a></div>
+  <div class="col-6"><a href="{{ url_for('sorgula') }}" class="btn btn-outline-dark w-100 py-3"><i class="bi bi-search"></i><br>Sorgula</a></div>
+</div>
+{% endblock %}

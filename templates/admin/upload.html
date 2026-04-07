@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Excel Yükle{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-file-earmark-excel"></i> Excel Yükle</h5>
+<div class="card p-3 mb-3">
+  <form method="POST" enctype="multipart/form-data">
+    <div class="mb-3">
+      <label class="form-label">Excel Dosyası (.xlsx)</label>
+      <input type="file" name="excel" class="form-control" accept=".xlsx,.xls" required>
+    </div>
+    <button type="submit" class="btn btn-ed w-100"><i class="bi bi-upload"></i> Yükle</button>
+  </form>
+</div>
+{% if ozet %}
+<div class="alert alert-success">
+  <strong>Yükleme Tamamlandı:</strong><br>
+  ✓ {{ ozet.eklenen }} yeni ürün eklendi<br>
+  ✓ {{ ozet.guncellenen }} ürün güncellendi
+</div>
+{% endif %}
+<div class="card p-3">
+  <h6 class="mb-2">Excel Formatı</h6>
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered mb-0" style="font-size:.8rem">
+      <thead class="table-dark"><tr><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th><th>G</th><th>H</th><th>I</th></tr></thead>
+      <tbody><tr>
+        <td>Stok Kodu</td><td>Ürün Adı</td><td>Peşin</td><td>3 Taksit</td><td>6 Taksit</td><td>9 Taksit</td><td>12 Taksit</td><td>Birim</td><td>Barkod</td>
+      </tr>
+      <tr class="text-muted">
+        <td>EV001</td><td>Koltuk</td><td>15999</td><td>17500</td><td>18900</td><td>19800</td><td>21000</td><td>adet</td><td>8690001</td>
+      </tr></tbody>
+    </table>
+  </div>
+  <small class="text-muted mt-2 d-block">İlk satır başlık olarak atlanır. H (Birim) ve I (Barkod) kolonları opsiyoneldir.</small>
+</div>
+<a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary btn-sm mt-3">← Geri</a>
+{% endblock %}

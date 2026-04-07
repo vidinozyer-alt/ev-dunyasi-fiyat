@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Kullanıcılar{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-people"></i> Kullanıcı Yönetimi</h5>
+<div class="card p-3 mb-3">
+  <form method="POST" class="row g-2 align-items-end">
+    <div class="col-5"><label class="form-label mb-0" style="font-size:.8rem">Kullanıcı Adı</label>
+      <input type="text" name="username" class="form-control" required></div>
+    <div class="col-4"><label class="form-label mb-0" style="font-size:.8rem">Şifre</label>
+      <input type="password" name="password" class="form-control" minlength="6" required></div>
+    <div class="col-3">
+      <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="is_admin" id="chkAdmin">
+        <label class="form-check-label" for="chkAdmin" style="font-size:.8rem">Admin</label></div>
+      <button type="submit" class="btn btn-ed btn-sm w-100">Ekle</button>
+    </div>
+  </form>
+</div>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Kullanıcı</th><th>Rol</th><th>Kayıt</th><th></th></tr></thead>
+      <tbody>
+      {% for u in users %}
+      <tr>
+        <td>{{ u.username }}</td>
+        <td>{% if u.is_admin %}<span class="badge bg-warning text-dark">Admin</span>{% else %}<span class="badge bg-secondary">Personel</span>{% endif %}</td>
+        <td style="font-size:.8rem">{{ u.created_at.strftime('%d.%m.%Y') if u.created_at else '—' }}</td>
+        <td>{% if u.id != current_user.id %}<a href="{{ url_for('admin_kullanici_sil', uid=u.id) }}" class="btn btn-sm btn-outline-danger" onclick="return confirm('Silmek istediğinize emin misiniz?')"><i class="bi bi-trash"></i></a>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary btn-sm mt-3">← Geri</a>
+{% endblock %}
